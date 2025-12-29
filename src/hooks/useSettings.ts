@@ -265,6 +265,7 @@ export function useSettings() {
         meta: { ...prev.meta, updatedAt: new Date().toISOString() },
       } as Settings;
       localStorage.setItem(KEY, JSON.stringify(merged));
+      try { window.dispatchEvent(new Event("settingsUpdated")); } catch {}
       return merged;
     });
   }, []);
@@ -299,6 +300,7 @@ export function useSettings() {
     const merged: Settings = { ...DEFAULTS, ...parsed } as Settings;
     setSettings(merged);
     localStorage.setItem(KEY, JSON.stringify(merged));
+    try { window.dispatchEvent(new Event("settingsUpdated")); } catch {}
     try {
       await fetch(`${API_BASE}/api/settings`, {
         method: "PUT",
@@ -330,6 +332,7 @@ export function useSettings() {
         meta: { ...prev.meta, updatedAt: new Date().toISOString() },
       } as Settings;
       localStorage.setItem(KEY, JSON.stringify(next));
+      try { window.dispatchEvent(new Event("settingsUpdated")); } catch {}
       return next;
     });
     try {

@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useRef } from "react";
 
@@ -30,42 +30,11 @@ export default function SettingsPage() {
   const active = (section as SectionKey) || "general";
   const { settings, saveSection, exportJSON, importJSON, resetAll, resetSection } = useSettings();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const API_BASE = "http://localhost:5000";
 
   return (
     <div className="space-y-6">
-      <Tabs defaultValue={active} className="w-full">
-        <TabsList className="grid w-full grid-cols-10">
-          <TabsTrigger value="general" asChild>
-            <Link to="/settings/general">General</Link>
-          </TabsTrigger>
-          <TabsTrigger value="localization" asChild>
-            <Link to="/settings/localization">Localization</Link>
-          </TabsTrigger>
-          <TabsTrigger value="theme" asChild>
-            <Link to="/settings/theme">Theme</Link>
-          </TabsTrigger>
-          <TabsTrigger value="email" asChild>
-            <Link to="/settings/email">Email</Link>
-          </TabsTrigger>
-          <TabsTrigger value="modules" asChild>
-            <Link to="/settings/modules">Modules</Link>
-          </TabsTrigger>
-          <TabsTrigger value="left-menu" asChild>
-            <Link to="/settings/left-menu">Menu</Link>
-          </TabsTrigger>
-          <TabsTrigger value="notifications" asChild>
-            <Link to="/settings/notifications">Notifications</Link>
-          </TabsTrigger>
-          <TabsTrigger value="integration" asChild>
-            <Link to="/settings/integration">Integration</Link>
-          </TabsTrigger>
-          <TabsTrigger value="system" asChild>
-            <Link to="/settings/system">System</Link>
-          </TabsTrigger>
-          <TabsTrigger value="updates" asChild>
-            <Link to="/settings/updates">Updates</Link>
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={active} className="w-full">
 
         <TabsContent value="general">
           <Card className="p-6 space-y-4">
@@ -142,6 +111,88 @@ export default function SettingsPage() {
             <div className="flex gap-2 pt-2">
               <Button onClick={()=>toast.success('General settings saved')}>Save changes</Button>
               <Button variant="outline" onClick={()=>{ resetSection('general'); toast.success('General settings reset'); }}>Reset section</Button>
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="cron">
+          <Card className="p-6 space-y-4">
+            <div className="text-lg font-semibold">Cron Job</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <div className="text-sm font-medium">Enable cron</div>
+                  <div className="text-xs text-muted-foreground">Run scheduled background jobs</div>
+                </div>
+                <Switch checked={!!settings.cron?.enabled} onCheckedChange={(v)=>saveSection('cron', { ...(settings.cron||{}), enabled: Boolean(v) } as any)} />
+              </div>
+              <div>
+                <Label>Cron schedule (expression)</Label>
+                <Input value={settings.cron?.schedule || ''} onChange={(e)=>saveSection('cron', { ...(settings.cron||{}), schedule: e.target.value } as any)} />
+              </div>
+              <div className="col-span-full text-xs text-muted-foreground">
+                Last run: {settings.cron?.lastRunAt ? new Date(settings.cron.lastRunAt).toLocaleString() : 'Never'}
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button onClick={()=>toast.success('Cron settings saved')}>Save changes</Button>
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  try {
+                    const res = await fetch(`${API_BASE}/api/settings/cron/run`, { method: 'POST' });
+                    const json = await res.json().catch(()=>({ ok:false }));
+                    if (res.ok && json?.ok) {
+                      const next = { ...(settings.cron||{}), lastRunAt: json.lastRunAt } as any;
+                      saveSection('cron', next);
+                      toast.success('Cron run recorded');
+                    } else {
+                      toast.error(`Cron run failed${json?.error?`: ${json.error}`:''}`);
+                    }
+                  } catch (e:any) {
+                    toast.error(`Cron run error: ${e?.message||'unknown'}`);
+                  }
+                }}
+              >Run now</Button>
+              <Button variant="outline" onClick={()=>{ resetSection('cron'); toast.success('Cron settings reset'); }}>Reset section</Button>
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="templates">
+          <Card className="p-6 space-y-4">
+            <div className="text-lg font-semibold">Email templates</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {Object.entries(settings.emailTemplates).map(([key, tpl]) => (
+                <div key={key} className="col-span-full border rounded-md p-4 space-y-3">
+                  <div className="text-sm font-medium capitalize">{key.replace(/([A-Z])/g, " $1").trim()}</div>
+                  <div>
+                    <Label>Subject</Label>
+                    <Input
+                      value={tpl.subject}
+                      onChange={(e)=>{
+                        const next = { ...settings.emailTemplates, [key]: { ...tpl, subject: e.target.value } } as any;
+                        saveSection('emailTemplates', next);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <Label>Body</Label>
+                    <Textarea
+                      className="min-h-[120px]"
+                      value={tpl.body}
+                      onChange={(e)=>{
+                        const next = { ...settings.emailTemplates, [key]: { ...tpl, body: e.target.value } } as any;
+                        saveSection('emailTemplates', next);
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button onClick={()=>toast.success('Email templates saved')}>Save changes</Button>
+              <Button variant="outline" onClick={()=>{ resetSection('emailTemplates' as any); toast.success('Templates reset'); }}>Reset section</Button>
             </div>
           </Card>
         </TabsContent>
@@ -367,10 +418,22 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-2">
               <Button onClick={()=>toast.success('Email settings saved')}>Save changes</Button>
-              <Button variant="outline" onClick={()=>{
-                const to = settings.email.testRecipient || settings.notifications.testEmail || settings.email.fromEmail;
-                toast.success(`Test email queued (simulated) to ${to}`);
-              }}>Send test</Button>
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  try {
+                    const res = await fetch(`${API_BASE}/api/settings/email/test`, { method: 'POST' });
+                    const json = await res.json().catch(()=>({ ok:false }));
+                    if (res.ok && json?.ok) {
+                      toast.success('SMTP settings look valid');
+                    } else {
+                      toast.error(`SMTP test failed${json?.error?`: ${json.error}`:''}`);
+                    }
+                  } catch (e:any) {
+                    toast.error(`SMTP test error: ${e?.message||'unknown'}`);
+                  }
+                }}
+              >Send test</Button>
               <Button variant="outline" onClick={()=>{ resetSection('email'); toast.success('Email settings reset'); }}>Reset section</Button>
             </div>
           </Card>
@@ -549,7 +612,19 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-2">
               <Button onClick={()=>toast.success('Integration saved')}>Save changes</Button>
-              <Button variant="outline" onClick={()=>toast.success('Slack test sent (simulated)')}>Test Slack</Button>
+              <Button
+                variant="outline"
+                onClick={async ()=>{
+                  try {
+                    const res = await fetch(`${API_BASE}/api/settings/integration/slack/test`, { method: 'POST' });
+                    const json = await res.json().catch(()=>({ ok:false }));
+                    if (res.ok && json?.ok) toast.success('Slack test sent');
+                    else toast.error(`Slack test failed${json?.error?`: ${json.error}`:''}`);
+                  } catch (e:any) {
+                    toast.error(`Slack test error: ${e?.message||'unknown'}`);
+                  }
+                }}
+              >Test Slack</Button>
               <Button variant="outline" onClick={()=>toast.success('Twilio test sent (simulated)')}>Test Twilio</Button>
             </div>
           </Card>

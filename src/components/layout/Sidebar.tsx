@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import {
@@ -31,6 +31,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useSettings } from "@/hooks/useSettings";
 
 interface NavItem {
   title: string;
@@ -135,10 +136,12 @@ const navigation: NavItem[] = [
       { title: "Localization", href: "/settings/localization" },
       { title: "Theme", href: "/settings/theme" },
       { title: "Email", href: "/settings/email" },
+      { title: "Email templates", href: "/settings/templates" },
       { title: "Modules", href: "/settings/modules" },
       { title: "Menu", href: "/settings/left-menu" },
       { title: "Notifications", href: "/settings/notifications" },
       { title: "Integration", href: "/settings/integration" },
+      { title: "Cron Job", href: "/settings/cron" },
       { title: "System", href: "/settings/system" },
       { title: "Updates", href: "/settings/updates" },
     ],
@@ -164,17 +167,7 @@ const navigation: NavItem[] = [
     ],
   },
   
-  // User Management just above Settings
-  {
-    title: "User Management",
-    href: "/user-management",
-    icon: Users,
-    children: [
-      { title: "Manage Users", href: "/user-management/users" },
-      { title: "Roles & Permissions", href: "/user-management/roles" },
-      { title: "Delete Request", href: "/user-management/delete-request" },
-    ],
-  },
+  // (Removed duplicate 'User Management' group)
 ];
 
 interface SidebarProps {
@@ -201,27 +194,29 @@ const API_BASE = (typeof window !== "undefined" && !["localhost", "127.0.0.1"].i
 const normalizeAvatarSrc = (input: string) => {
   const s = String(input || "").trim();
   if (!s || s.startsWith("<")) return "/api/placeholder/64/64";
-  try {
+      const base = (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)) ? "https://healthspire-crm.onrender.com" : API_BASE;
+    try {
     const isAbs = /^https?:\/\//i.test(s);
     if (isAbs) {
       const u = new URL(s);
       if ((u.hostname === "localhost" || u.hostname === "127.0.0.1") && u.pathname.includes("/uploads/")) {
-        return `${API_BASE}${u.pathname}`;
+        return `${base}${u.pathname}`;
       }
-      if (u.pathname.includes("/uploads/")) return `${API_BASE}${u.pathname}`;
+      if (u.pathname.includes("/uploads/")) return `${base}${u.pathname}`;
       return s;
     }
     const rel = s.startsWith("/") ? s : `/${s}`;
-    return `${API_BASE}${rel}`;
+    return `${base}${rel}`;
   } catch {
     const rel = s.startsWith("/") ? s : `/${s}`;
-    return `${API_BASE}${rel}`;
+    return `${base}${rel}`;
   }
 };
 
 export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: SidebarProps) {
   const location = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>([]);
+  const { settings } = useSettings();
 
   const me = getStoredAuthUser();
   const role = me?.role || "admin";
@@ -236,10 +231,37 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: SidebarPro
     .slice(0, 2)
     .toUpperCase();
 
+  const brandLogo = (settings?.general?.brandingEnabled && settings?.general?.logoUrl)
+    ? String(settings.general.logoUrl)
+    : "/HealthSpire%20logo.png";
+
+  const keyForItem = (item: NavItem): string | null => {
+    const href = String(item.href || "");
+    if (href === "/") return "dashboard";
+    if (href.startsWith("/crm")) return "crm";
+    if (href.startsWith("/hrm")) return "hrm";
+    if (href.startsWith("/projects")) return "projects";
+    if (href.startsWith("/prospects")) return "prospects";
+    if (href.startsWith("/sales") || href.startsWith("/invoices")) return "sales";
+    if (href.startsWith("/reports")) return "reports";
+    if (href.startsWith("/tickets")) return "tickets";
+    if (href.startsWith("/calendar")) return "calendar";
+    if (href.startsWith("/client")) return "clientPortal";
+    return null;
+  };
+
   const isAllowed = (item: NavItem) => {
     if (role === "admin") {
       // Hide Client portal from admin
       if (item.title === "Client portal") return false;
+      // Apply Settings: Menu visibility and Modules toggles if present
+      const k = keyForItem(item);
+      if (k && settings?.leftMenu && Object.prototype.hasOwnProperty.call(settings.leftMenu, k)) {
+        if (!settings.leftMenu[k as keyof typeof settings.leftMenu]) return false;
+      }
+      if (k && settings?.modules && Object.prototype.hasOwnProperty.call(settings.modules, k)) {
+        if (!settings.modules[k as keyof typeof settings.modules]) return false;
+      }
       return true;
     }
 
@@ -291,6 +313,14 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: SidebarPro
     // Hide admin configuration areas and CRM for staff
     const blockedPrefixes = ["/settings", "/user-management", "/crm", "/sales", "/prospects"];
     if (blockedPrefixes.some((p) => item.href?.startsWith(p))) return false;
+    // Apply Settings-based visibility for remaining modules if defined
+    const k = keyForItem(item);
+    if (k && settings?.leftMenu && Object.prototype.hasOwnProperty.call(settings.leftMenu, k)) {
+      if (!settings.leftMenu[k as keyof typeof settings.leftMenu]) return false;
+    }
+    if (k && settings?.modules && Object.prototype.hasOwnProperty.call(settings.modules, k)) {
+      if (!settings.modules[k as keyof typeof settings.modules]) return false;
+    }
     return false;
   };
 
@@ -335,9 +365,9 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: SidebarPro
       <div className="flex h-14 sm:h-16 items-center justify-between px-3 sm:px-4 border-b border-sidebar-border bg-sidebar">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {collapsed ? (
-            <img src="/HealthSpire%20logo.png" alt="HealthSpire" className="h-10 w-10 sm:h-12 sm:w-12 rounded-lg object-contain flex-shrink-0" />
+            <img src={brandLogo} alt="HealthSpire" className="h-10 w-10 sm:h-12 sm:w-12 rounded-lg object-contain flex-shrink-0" />
           ) : (
-            <img src="/HealthSpire%20logo.png" alt="HealthSpire" className="h-10 w-auto max-h-12 object-contain flex-shrink-0" />
+            <img src={brandLogo} alt="HealthSpire" className="h-10 w-auto max-h-12 object-contain flex-shrink-0" />
           )}
         </div>
         <Button
@@ -461,3 +491,6 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: SidebarPro
     </>
   );
 }
+
+
+
